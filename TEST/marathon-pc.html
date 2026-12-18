@@ -827,10 +827,10 @@ function renderRec(){const tab=UI.recTab||'race';
     el.innerHTML=`<svg>${o}${dots}${labs}</svg>`});
   /* 気温と1kmのラップ：横＝気温（1℃ごと）、縦＝1kmのラップ（上ほど速い）。マラソンBGMの記録がある大会は1kmごとに1点（その地点・時刻の気温）、ない大会は大会の気温と1km平均で1点。点の色＝年 */
   if(UI.recChart==='temp'){const ts=$('#tyHi');if(ts)ts.onchange=()=>{UI.tyHi=ts.value;render()};const tb=$('#tyBin');if(tb)tb.onchange=()=>{UI.tyBin=+tb.value;render()};
-   const pts=[],days=new Set();let pend=0;
+   const pts=[],days=new Set();let pend=0,exD=[];
    ((BGMR&&BGMR.list)||[]).filter(m=>m.kind!=='prac').forEach(m=>{const d=BGMRC[bgmKey(m)];if(d===undefined||d==='loading'){pend++;return}if(!d||typeof d!=='object')return;
      const km=d.km||0,ek=Math.abs(km-42.195)<0.1?'フル':Math.abs(km-21.0975)<0.1?'ハーフ':'その他';if(!evOk({ev:ek}))return;
-     const last=d.log[d.log.length-1],isDnf=d.result==='dnf'||(km&&last&&last.km<km-0.3);if(isDnf&&!dnf)return;
+     const last=d.log[d.log.length-1],isDnf=d.result==='dnf'||(km&&last&&last.km<km-0.3);if(isDnf&&!dnf){exD.push(d.name||'');return}
      const day=bgmDay(d.startAt),rr=rlist().find(r=>r.d===day),fb=rr&&rr.temp!==''&&rr.temp!=null&&isFinite(+rr.temp)?+rr.temp:null;let n=0,a=0,b=0;
      d.log.forEach(x=>{const dk=x.km-a;if(dk>=0.5){const p=(x.t-b)/1000/dk,mid=(a+x.km)/2,w=bgmWx(d,x.at||(d.startAt+x.t),bgmPos(d,mid)||d.sp),t=w?w.tc:fb;
        if(t!=null&&p>150&&p<900){pts.push({t,p,y:+day.slice(0,4),nm:d.name||(rr&&rr.name)||'',km:x.km,d:day,bgm:1,dnf:isDnf});n++}}a=x.km;b=x.t});if(n)days.add(day)});
@@ -840,15 +840,15 @@ function renderRec(){const tab=UI.recTab||'race';
    const y0=Math.min(...pts.map(q=>q.y)),y1=Math.max(...pts.map(q=>q.y));const hi=UI.tyHi||'';const yNow=+TODAY.slice(0,4);
    const isHi=q=>!hi?true:hi==='10y'?q.y>yNow-10:hi==='5y'?q.y>yNow-5:String(q.y)===hi;
    const yc=y=>{const f=y1>y0?(y-y0)/(y1-y0):1;const c0=[189,215,238],c1=[8,48,107];return `rgb(${c0.map((v,i)=>Math.round(v+(c1[i]-v)*f)).join(',')})`};
-   const lg=$('#tylg');if(lg)lg.innerHTML=pts.length?`<span style="display:inline-flex;align-items:center;gap:6px">${y0}<i style="width:110px;height:10px;border-radius:5px;background:linear-gradient(90deg,${yc(y0)},${yc(y1)})"></i>${y1}</span><span>色＝年（濃いほど最近）</span><span><i style="border-radius:50%"></i>マラソンBGMの1kmラップ（${nB.toLocaleString('ja-JP')}点）</span><span><i style="border-radius:1px;background:transparent;border:2px solid #666;box-sizing:border-box"></i>BGMの記録がない大会（大会の気温・1km平均で1点 ${nR}点）</span><span><i style="background:transparent;border-top:2px dashed #888;height:0;border-radius:0"></i>傾向</span>${pend?'<span>マラソンBGMの記録を読み込み中…</span>':''}`:'';
+   const lg=$('#tylg');if(lg)lg.innerHTML=pts.length?`<span style="display:inline-flex;align-items:center;gap:6px">${y0}<i style="width:110px;height:10px;border-radius:5px;background:linear-gradient(90deg,${yc(y0)},${yc(y1)})"></i>${y1}</span><span>色＝年（濃いほど最近）</span><span><i style="border-radius:50%"></i>マラソンBGMの1kmラップ（${nB.toLocaleString('ja-JP')}点）</span><span><i style="border-radius:1px;background:transparent;border:2px solid #666;box-sizing:border-box"></i>BGMの記録がない大会（大会の気温・1km平均で1点 ${nR}点）</span><span><i style="background:transparent;border-top:2px dashed #888;height:0;border-radius:0"></i>傾向</span>${pend?'<span>マラソンBGMの記録を読み込み中…</span>':''}${exD.length?`<span style="color:#c92a2a">リタイアした大会 ${exD.length}件（${esc(exD.join('、'))}）を除いています。「リタイアを含む」で表示</span>`:''}`:'';
    const fit=a=>{if(a.length<5)return null;const n=a.length,mx=a.reduce((s,q)=>s+q.t,0)/n,my=a.reduce((s,q)=>s+q.p,0)/n;let sxy=0,sxx=0;a.forEach(q=>{sxy+=(q.t-mx)*(q.p-my);sxx+=(q.t-mx)**2});return sxx?{b:sxy/sxx,a:my-sxy/sxx*mx}:null};
-   const fin2=pts.filter(q=>!q.dnf),F=fit(fin2),HS=fin2.filter(isHi),FH=hi?fit(HS):null;const hl=hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年';
+   const fin2=pts.filter(q=>!q.dnf||q.bgm),F=fit(fin2),HS=fin2.filter(isHi),FH=hi?fit(HS):null;const hl=hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年';
    const side=$('#tyside');if(side){const bs=UI.tyBin===5?5:1;const A=hi?HS:fin2;const m0=Math.floor(Math.min(...A.map(q=>q.t))/bs)*bs,m1=Math.floor(Math.max(...A.map(q=>q.t))/bs)*bs;const rows=[];
        for(let v=m0;v<=m1;v+=bs){const x=A.filter(q=>q.t>=v&&q.t<v+bs);rows.push([bs===1?v+'℃台':v+'〜'+(v+bs)+'℃',x.length?x.reduce((s,q)=>s+q.p,0)/x.length:null,x.length])}
        const best=Math.min(...rows.filter(x=>x[1]!=null&&x[2]>=3).map(x=>x[1]));
        side.innerHTML=!fin2.length?'気温の入った記録がまだありません。マラソンBGMで本番を走るか、大会の「成績」で気温（℃）を入れると、ここに出ます。':
         `${F?`<p style="margin:0 0 4px">全体：気温が <b>1℃</b> 上がると 1km あたり <b style="color:${F.b>0?'#c92a2a':'#1c7ed6'}">${F.b>0?'+':'−'}${Math.abs(F.b).toFixed(1)}秒</b></p>`:''}${FH?`<p style="margin:0 0 4px">${esc(hl)}：1℃ で <b style="color:${FH.b>0?'#c92a2a':'#1c7ed6'}">${FH.b>0?'+':'−'}${Math.abs(FH.b).toFixed(1)}秒</b></p>`:''}
-        <div style="max-height:250px;overflow:auto;margin-top:4px"><table class="grid" style="width:100%"><thead><tr><th>${hi?esc(hl)+'・':''}気温</th><th class="n">1kmラップ平均</th><th class="n">点数</th></tr></thead><tbody>${rows.map(([l,v,c])=>`<tr><td>${l}</td><td class="n" style="${v!=null&&v===best?'color:var(--acc);font-weight:700':''}">${v!=null?esc(ms(v)):'—'}</td><td class="n">${c||''}</td></tr>`).join('')}</tbody></table></div><p style="margin-top:6px">リタイアを除いて計算。3点以上の中でいちばん速い気温をオレンジで示します。</p>`}
+        <div style="max-height:250px;overflow:auto;margin-top:4px"><table class="grid" style="width:100%"><thead><tr><th>${hi?esc(hl)+'・':''}気温</th><th class="n">1kmラップ平均</th><th class="n">点数</th></tr></thead><tbody>${rows.map(([l,v,c])=>`<tr><td>${l}</td><td class="n" style="${v!=null&&v===best?'color:var(--acc);font-weight:700':''}">${v!=null?esc(ms(v)):'—'}</td><td class="n">${c||''}</td></tr>`).join('')}</tbody></table></div><p style="margin-top:6px">${dnf?'リタイアした大会も、走った区間の1kmラップは計算に入れます。':'リタイアした大会は除いています（上の「リタイアを含む」で入ります）。'}3点以上の中でいちばん速い気温をオレンジで示します。</p>`}
    draw($('#tyfig'),(W,H)=>{const el=$('#tyfig');if(!pts.length){el.innerHTML=`<p class="note" style="padding:20px">${pend?'マラソンBGMの記録を読み込み中…':'気温の入った記録がまだありません。'}</p>`;return}
      const L=58,R2=22,T=12,B=30,w=W-L-R2,h2=H-T-B;let t0=Math.floor(Math.min(...pts.map(q=>q.t)))-1,t1=Math.ceil(Math.max(...pts.map(q=>q.t)))+1;if(t1-t0<6){t0-=2;t1+=2}
      const ps=pts.map(q=>q.p).sort((a,b)=>a-b);let lo=Math.floor(ps[Math.floor(ps.length*.005)]/30)*30,up=Math.ceil(ps[Math.ceil(ps.length*.995)-1]/30)*30;if(up-lo<120)up=lo+120;
@@ -859,7 +859,7 @@ function renderRec(){const tab=UI.recTab||'race';
      const ln=(f,c,dsh,wd)=>f?`<line x1="${X(t0)}" x2="${X(t1)}" y1="${Y(f.a+f.b*t0)}" y2="${Y(f.a+f.b*t1)}" stroke="${c}" stroke-width="${wd}" stroke-dasharray="${dsh}"/>`:'';
      const ord=pts.slice().sort((a,b)=>(isHi(a)?1:0)-(isHi(b)?1:0)||a.y-b.y);let dots='';
      ord.forEach(q=>{const on=isHi(q),c=hi?(on?'var(--acc)':'#c9ccd4'):yc(q.y);const tip=esc(fd(q.d)+' '+q.nm+(q.bgm?' '+q.km.toFixed(q.km%1?2:0)+'km地点':'（大会の1km平均）')+' 気温'+(+q.t).toFixed(1)+'℃ '+ms(q.p)+'/km'+(q.dnf?' リタイア':''));const r0=q.bgm?(hi&&on?3.6:2.8):(hi&&on?5.5:4.5);
-       dots+=q.bgm?`<circle cx="${X(q.t).toFixed(1)}" cy="${Y(q.p).toFixed(1)}" r="${r0}" fill="${c}" fill-opacity="${q.dnf?.35:hi&&!on?.5:.8}"><title>${tip}</title></circle>`
+       dots+=q.bgm?`<circle cx="${X(q.t).toFixed(1)}" cy="${Y(q.p).toFixed(1)}" r="${r0}" fill="${c}" fill-opacity="${hi&&!on?.5:.8}"><title>${tip}</title></circle>`
         :`<rect x="${(X(q.t)-r0).toFixed(1)}" y="${(Y(q.p)-r0).toFixed(1)}" width="${r0*2}" height="${r0*2}" fill="var(--panel,#fff)" stroke="${c}" stroke-width="2"${q.dnf?' stroke-dasharray="2 1.5"':''}><title>${tip}</title></rect>`});
      el.innerHTML=`<svg>${o}${dots}${ln(F,'#666','6 4',1.6)}${FH?ln(FH,'var(--acc)','6 3',2.2):''}</svg>`})}
 
