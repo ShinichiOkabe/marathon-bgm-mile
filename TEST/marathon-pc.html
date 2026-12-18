@@ -424,12 +424,23 @@ function bgmWx(d,at,pos){const C=d.wx&&d.wx.cells;if(!C||!C.length)return null;l
   const ws=v(c.ws),wd=c.wd?(f<.5?c.wd[j-1]:c.wd[j]):null;return {tc,ws,wd,wc:c.wc?c.wc[f<.5?j-1:j]:null}}
 const bgmBrg=(a,b)=>{const r=Math.PI/180,y=Math.sin((b.lo-a.lo)*r)*Math.cos(b.la*r),x=Math.cos(a.la*r)*Math.sin(b.la*r)-Math.sin(a.la*r)*Math.cos(b.la*r)*Math.cos((b.lo-a.lo)*r);return (Math.atan2(y,x)/r+360)%360};
 const bgmDist=(a,b)=>{const r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.hypot(x,y)*6371000};
-function renderBgmRec(tabs){let h=`<div class="bar"><h2>実績</h2>${tabs}<span class="note" style="margin-left:auto">スマホのマラソンBGMの「4. 実績」の本番・練習の記録です（表示だけ。直すのはスマホで）</span></div>`;
+/* 実績「レース記録」の行を押したとき：その大会の実績（公式記録・スプリット、マラソンBGMの記録があれば1kmごとのラップ・グラフ・地図）を表示 */
+function renderRecDet(tabs){const r=R(UI.recDet);if(!r){UI.recDet=null;return renderRec()}
+  const km=raceKm(r),res=r.res||'';const g=bgmRaceOnDay(r.d)[0];
+  const sp=String(r.splits||'').split(/\n/).map(l=>{const m=/^\s*([\d.]+)\s*(?:km|ｋｍ)?\s+(\d{1,2}:\d{2}(?::\d{2})?)/i.exec(l);if(!m)return null;const t=m[2].split(':').map(Number);return {km:+m[1],t:t.length===3?t[0]*3600+t[1]*60+t[2]:t[0]*60+t[1]}}).filter(Boolean).sort((a,b)=>a.km-b.km);
+  let sph='';if(sp.length){let a=0,b=0;sph=`<table class="grid" style="width:auto;min-width:420px"><thead><tr><th class="n">地点</th><th class="n">通過</th><th class="n">区間</th><th class="n">区間の1km平均</th></tr></thead><tbody>${sp.map(x=>{const lap=x.t-b,pc=(x.km-a)>0?lap/(x.km-a):null;const row=`<tr><td class="n">${esc(x.km)}km</td><td class="n">${esc(hms(x.t))}</td><td class="n">${esc(hms(lap))}</td><td class="n">${pc?esc(ms(pc)):'—'}</td></tr>`;a=x.km;b=x.t;return row}).join('')}</tbody></table>`}
+  const kp=[['ネット',r.net?hms(r.net):(r.netT||'—')],['グロス',r.gross?hms(r.gross):(r.grossT||'—')],['1km平均',rpace(r,'net')||'—'],['総合順位',r.rank?nfx(r.rank)+'位':'—'],['種目（部門）',r.cls||'—'],['種目別順位',r.erank?nfx(r.erank)+'位':'—'],['天候・気温',[r.wx,r.temp!=null&&r.temp!==''?r.temp+'℃':''].filter(Boolean).join(' ')||'—'],['実走距離',r.dist?r.dist+'km':(km?km+'km':'—')]].concat(r.award?[['賞',r.award]]:[]);
+  const head=`<div class="bar"><h2>実績</h2>${tabs}</div><div class="panel"><div class="bar" style="gap:10px;flex-wrap:wrap"><button class="btn sm" data-recback="1">← レース記録の一覧</button><h3 style="margin:0 auto 0 4px">${esc(r.name||'')} <span class="note">${esc(fd(r.d))}・${esc(evTxt(r))}${r.dnf&&res==='リタイア'?'・リタイア地点 '+esc(r.dnf):''}</span></h3>${res?badge(r):''}<button class="btn sm" data-recedit="${esc(r.id)}">成績を修正</button></div>
+    <div class="kpis bgmk" style="margin-top:6px">${kp.map(([a,b])=>`<div class="kpi"><div class="fig-k">${a}</div><div class="fig-v" style="font-size:18px">${esc(b)}</div></div>`).join('')}</div>
+    ${sp.length?`<h3 style="margin-top:12px">スプリット（公式）</h3><div class="scroll">${sph}</div>`:''}${r.rmemo?`<p class="note" style="margin-top:8px">レースメモ：${esc(r.rmemo)}</p>`:''}</div>`;
+  if(g)return renderBgmRec(tabs,{only:bgmKey(g),head:head+`<h3 style="margin:14px 0 4px">マラソンBGMの記録（1kmごとのラップ）</h3>`});
+  $('#main').innerHTML=head+`<div class="panel"><p class="note" style="padding:8px 4px">この大会のマラソンBGMの記録（1kmごとのラップ）はありません。${dbxOn()?'':'Dropboxにつなぐと、マラソンBGMで記録した大会は1kmごとのラップ・地図・グラフも出ます。'}</p></div>`}
+function renderBgmRec(tabs,OPT){OPT=OPT||{};let h=OPT.head!=null?OPT.head:`<div class="bar"><h2>実績</h2>${tabs}<span class="note" style="margin-left:auto">スマホのマラソンBGMの「4. 実績」の本番・練習の記録です（表示だけ。直すのはスマホで）</span></div>`;
   const KD=UI.bgmKind||'race',LA=(BGMR&&BGMR.list)||[],L=LA.filter(x=>(x.kind||'race')===KD);const segK=`<div class="seg">${[['race','本番'],['prac','練習']].map(([k,l])=>`<button class="btn sm tg" data-bgmkind="${k}" aria-pressed="${KD===k}">${l}（${LA.filter(x=>(x.kind||'race')===k).length}）</button>`).join('')}</div>`;
   if(!dbxOn()&&!L.length){$('#main').innerHTML=h+emptyBox('マラソンBGMの記録を読み込めません','左下の「Dropbox」でスマホと同じDropboxにつなぐと、マラソンBGMの本番の記録（1km毎のタイム・ペース・高低差・地図・天気）をここで見られます。スマホのマラソンBGMの保存先も Dropbox にしてください。');return}
   if(!L.length){$('#main').innerHTML=h+(LA.length?`<div class="panel"><div class="bar">${segK}</div></div>`:'')+emptyBox(bgmRBusy?'読み込み中…':(KD==='prac'?'マラソンBGMの練習の記録はまだありません':'マラソンBGMの本番の記録はまだありません'),KD==='prac'?'スマホのマラソンBGMで屋外の練習を「保存する」にして、保存先を Dropbox にすると、ここに出ます。':'スマホのマラソンBGMで本番を走り、保存先を Dropbox にすると、ここに出ます。');if(!bgmRBusy&&!LA.length)loadBgmRaces();return}
-  let sel=L.find(x=>bgmKey(x)===UI.bgmSel)||L[0];UI.bgmSel=bgmKey(sel);
-  h+=`<div class="panel"><div class="bar" style="margin-bottom:6px">${segK}<h3 style="margin:0 auto 0 12px">${KD==='prac'?'練習の一覧':'出走した大会の一覧'}（${L.length}件）</h3><button class="btn sm" data-act="bgmReload">Dropboxから読み直す</button></div><div class="tbl" style="max-height:230px"><table class="clk"><thead><tr><th>日付</th><th>${KD==='prac'?'場所':'大会名'}</th><th>${KD==='prac'?'距離':'種目'}</th><th>${KD==='prac'?'開始':'状況'}</th><th class="n">ネットタイム</th><th class="n">1km平均</th><th>写真</th><th></th></tr></thead><tbody>${L.map(x=>{const km=(+x.km||0)*(x.mi?BMI:1),rc=(+x.reach||0)*(x.mi?BMI:1),res=bgmRes(x);const pk=KD==='prac'?rc:(res==='完走'?km:rc)||rc;
+  let sel=OPT.only?(LA.find(x=>bgmKey(x)===OPT.only)||L[0]):(L.find(x=>bgmKey(x)===UI.bgmSel)||L[0]);if(!OPT.only)UI.bgmSel=bgmKey(sel);
+  if(!OPT.only)h+=`<div class="panel"><div class="bar" style="margin-bottom:6px">${segK}<h3 style="margin:0 auto 0 12px">${KD==='prac'?'練習の一覧':'出走した大会の一覧'}（${L.length}件）</h3><button class="btn sm" data-act="bgmReload">Dropboxから読み直す</button></div><div class="tbl" style="max-height:230px"><table class="clk"><thead><tr><th>日付</th><th>${KD==='prac'?'場所':'大会名'}</th><th>${KD==='prac'?'距離':'種目'}</th><th>${KD==='prac'?'開始':'状況'}</th><th class="n">ネットタイム</th><th class="n">1km平均</th><th>写真</th><th></th></tr></thead><tbody>${L.map(x=>{const km=(+x.km||0)*(x.mi?BMI:1),rc=(+x.reach||0)*(x.mi?BMI:1),res=bgmRes(x);const pk=KD==='prac'?rc:(res==='完走'?km:rc)||rc;
     return `<tr data-bgmsel="${esc(bgmKey(x))}" class="${bgmKey(x)===UI.bgmSel?'sel':''}"><td>${esc(fd(bgmDay(x.startAt)))}</td><td><b>${esc(x.name||(KD==='prac'?'場所未取得':'本番'))}</b></td><td>${esc(KD==='prac'?rc.toFixed(2)+' km':bgmEv(km))}</td><td>${KD==='prac'?esc(new Date(x.startAt).getHours()+':'+pad(new Date(x.startAt).getMinutes())):res==='完走'?'<span class="sb ok">完走</span>':res==='リタイア'?'<span class="sb dnf">リタイア</span>':'—'}</td><td class="n"><b>${esc(bgmHMS(x.el))}</b></td><td class="n">${pk>0&&x.el?esc(bgmMS(x.el/1000/pk)):'—'}</td><td>${x.photo&&/^https?:\/\//.test(x.photo)?`<a href="${esc(x.photo)}" target="_blank" rel="noopener">開く</a>`:''}</td><td class="note">${x.mi?'マイル版':''}</td></tr>`}).join('')}</tbody></table></div></div>`;
   const k=bgmKey(sel),d=BGMRC[k];
   if(!d||d==='loading'){h+=`<div class="panel"><p class="note" style="padding:16px">「${esc(sel.name||'本番')}」の記録を読み込み中…</p></div>`;$('#main').innerHTML=h;if(!d)bgmLoad(sel);return}
@@ -771,7 +782,7 @@ function renderStrat(){const {plans,p}=curPlan();
 /* ---------- 3. records: race records first, training second ---------- */
 function renderRec(){const tab=UI.recTab||'race';
   const tabs=`<div class="seg big">${[['race','レース記録'],['train','トレーニング'],['bgm','マラソンBGM（本番・練習）']].map(([k,l])=>`<button class="btn tg" data-rtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
-  if(tab==='train')return renderTrain(tabs);if(tab==='bgm')return renderBgmRec(tabs);
+  if(tab==='train')return renderTrain(tabs);if(tab==='bgm')return renderBgmRec(tabs);if(UI.recDet!=null)return renderRecDet(tabs);
   const mt=META();const fin=rlist().filter(r=>r.res==='完走');/* レース記録は実際に走った大会だけ（完走・リタイア、走ったが成績が未入力のもの）。落選・不出走・中止・ゆずれーる成立は出さない */
   const done=rlist().filter(r=>r.name&&r.d&&(r.res==='完走'||r.res==='リタイア'||(!r.res&&r.d<=TODAY&&st2(r)==='結果未入力'))).sort((a,b)=>b.d.localeCompare(a.d));
   const ss=Math.min(12,Math.max(1,+mt.seasonStart||8)),sy=+TODAY.slice(0,4)-(+TODAY.slice(5,7)<ss?1:0),sf=sy+'-'+pad(ss)+'-01',stt=(sy+1)+'-'+pad(ss)+'-01';
@@ -967,7 +978,7 @@ function renderMoneyDetail(id){const r=R(id);UI.plan=String(id);const P1=fs=>`<d
 /* records: race table is a list; click opens the race */
 function raceRecTable(rows,pbIds){return `<div class="scroll tbl"><table class="clk"><thead><tr><th>開催日</th><th>大会名称</th><th>種目</th><th>結果</th><th class="n">ネット</th><th class="n">グロス</th><th class="n">1km平均</th><th class="n">総合順位</th><th>種目（部門）</th><th class="n">種目別順位</th><th>賞</th><th>天候</th><th class="n">気温</th></tr></thead><tbody>
   ${rows.map(r=>`<tr data-recrow="${esc(r.id)}" class="${isGone(r)?'gone':r.res?'':'nores'}" title="${bgmRaceOnDay(r.d).length?'押すと、マラソンBGMの1kmごとのラップを表示します':'押すと、成績（スプリット）を表示します'}"><td class="dt">${esc(fd(r.d))}</td><td class="nm"><b>${esc(r.name)}</b>${pbIds.has(r.id)?' <span class="sb s-go">PB</span>':''}${bgmRaceOnDay(r.d).length?' <span class="bgmtag" style="font-size:10px">ラップ</span>':''}</td><td>${esc(evTxt(r))}</td><td>${r.res||isGone(r)?badge(r):'<span class="sb s-todo">未入力</span>'}</td><td class="n"><b>${esc(r.net?hms(r.net):(r.netT||''))}</b></td><td class="n">${esc(r.gross?hms(r.gross):(r.grossT||''))}</td><td class="n">${esc(rpace(r,'net'))}</td><td class="n">${esc(nfx(r.rank))}</td><td>${esc(r.cls||'')}</td><td class="n">${esc(nfx(r.erank))}</td><td>${esc(r.award||'')}</td><td>${esc(r.wx||'')}</td><td class="n">${esc(r.temp??'')}</td></tr>`).join('')||'<tr><td colspan="13" class="note">開催日を過ぎた大会はまだありません</td></tr>'}</tbody></table></div>
-  <p class="note">行を押すと、その大会のラップを表示します。「ラップ」の印がある大会はマラソンBGMの1kmごとのラップ（地図・グラフ付き）、ない大会は成績とスプリットを開きます。</p>`}
+  <p class="note">行を押すと、その大会の実績（公式記録・スプリット）を表示します。「ラップ」の印がある大会は、マラソンBGMの1kmごとのラップ・地図・グラフも表示します。</p>`}
 
 /* ---------- GPX on the same GitHub Pages site (the GPX folder of the repository) ---------- */
 function siteRepo(){const h=location.hostname,m=/^([^.]+)\.github\.io$/i.exec(h);const seg=location.pathname.split('/').filter(Boolean);
@@ -1197,12 +1208,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,a,[data-d
   if(d.grp){UI.grp[d.grp]=!UI.grp[d.grp];render();return}
   if(d.goinfo){openDet('race',d.goinfo);return}
   if(d.goinfo||d.gostrat){const r=R(d.goinfo||d.gostrat);UI.plan=String(r.id);UI.zoom=null;if(!((r.d||'9')>=TODAY)||['落選','DNS(不出走)','大会中止'].includes(status(r)))UI.allRaces=true;UI.v=d.goinfo?'race':'strat';location.hash=UI.v;render();window.scrollTo(0,0);return}
-  if(d.rtab){UI.recTab=d.rtab;render();return}
+  if(d.rtab){UI.recTab=d.rtab;UI.recDet=null;render();return}
   if(d.bgmsel){UI.bgmSel=d.bgmsel;UI.bgmCmp='';render();return}
   if(d.bgmkind){UI.bgmKind=d.bgmkind;UI.bgmCmp='';render();return}
   if(d.bgmgo){UI.bgmSel=d.bgmgo;UI.bgmKind='race';UI.bgmCmp='';UI.recTab='bgm';UI.v='rec';location.hash='rec';render();window.scrollTo(0,0);return}
   if(d.recev!=null){UI.recEv=d.recev;render();return}
-  if(d.recrow){const r=R(d.recrow);const g=r&&bgmRaceOnDay(r.d)[0];if(g){UI.bgmSel=bgmKey(g);UI.bgmKind='race';UI.bgmCmp='';UI.recTab='bgm';render();window.scrollTo(0,0)}else raceDetail(d.recrow);return}
+  if(d.recrow){UI.recDet=d.recrow;UI.bgmCmp='';render();window.scrollTo(0,0);return}
+  if(d.recback){UI.recDet=null;render();return}
+  if(d.recedit){raceDetail(d.recedit);return}
   if(d.recchart){UI.recChart=d.recchart;render();return}
   if(d.recdnf!=null){UI.recDnf=d.recdnf==='1';try{localStorage.setItem('mpc-recdnf',UI.recDnf?'1':'0')}catch(e){}render();return}
   if(d.rdetail){raceDetail(d.rdetail);return}
