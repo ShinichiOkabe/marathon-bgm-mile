@@ -401,9 +401,14 @@ const bgmMS=sec=>{if(sec==null||!isFinite(sec))return '—';const a=Math.round(M
 const bgmEv=km=>{km=+km||0;if(!km)return '—';if(Math.abs(km-42.195)<0.05)return 'フル';if(Math.abs(km-21.0975)<0.05)return 'ハーフ';return 'その他（'+(+km.toFixed(2))+'km）'};
 const bgmRes=x=>x.result==='finish'?'完走':x.result==='dnf'?'リタイア':(x.reach&&x.km&&x.reach>=x.km-0.05?'完走':x.reach?'リタイア':'—');
 function bgmRaceOnDay(d){return BGMR&&Array.isArray(BGMR.list)?BGMR.list.filter(x=>x.kind!=='prac'&&bgmDay(x.startAt)===d):[]}
+let bgmAllBusy=false;
+async function bgmLoadAll(){if(bgmAllBusy||!dbxOn())return;bgmAllBusy=true;const L=((BGMR&&BGMR.list)||[]).filter(m=>m.kind!=='prac'&&BGMRC[bgmKey(m)]===undefined);
+  L.forEach(m=>BGMRC[bgmKey(m)]='loading');
+  await Promise.all(L.map(async m=>{try{const r=await dbxGetR((m.mi?'/mile':'')+'/race-'+m.startAt+'.json');BGMRC[bgmKey(m)]=r&&r.text?bgmNorm(JSON.parse(r.text),m.mi):'err'}catch(e){BGMRC[bgmKey(m)]='err'}}));
+  bgmAllBusy=false;if(UI.v==='rec')render()}
 async function bgmLoad(meta){const k=bgmKey(meta);if(BGMRC[k]&&BGMRC[k]!=='err')return;BGMRC[k]='loading';
   try{const m=await dbxGetR((meta.mi?'/mile':'')+'/race-'+meta.startAt+'.json');BGMRC[k]=m&&m.text?bgmNorm(JSON.parse(m.text),meta.mi):'err'}catch(e){BGMRC[k]='err'}
-  if(UI.v==='rec'&&UI.recTab==='bgm')render()}
+  if(UI.v==='rec')render()}
 /* マイル版は距離をkmに直して扱う */
 function bgmNorm(d,mi){const f=mi?BMI:1;const o=Object.assign({},d,{mi:!!mi});o.km=(+d.km||0)*f;
   o.log=(d.log||[]).filter(x=>x&&x.km!=null&&x.t!=null).map(x=>Object.assign({},x,{km:+x.km*f})).sort((a,b)=>a.km-b.km);
@@ -779,10 +784,12 @@ function renderRec(){const tab=UI.recTab||'race';
   h+=`<div class="kpis">${card('フル自己ベスト（ネット）',best('フル'),'pb')}${card('ハーフ自己ベスト（ネット）',best('ハーフ'),'pb')}${card(`今シーズンのフル（${sy}/${ss}〜）`,best('フル',sf,stt))}${card('今シーズンのハーフ',best('ハーフ',sf,stt))}
     <div class="kpi"><div class="fig-k">完走回数</div><div class="fig-v" style="font-size:18px;white-space:normal">フル ${nf} ・ ハーフ ${nh} ・ その他 ${no}</div><div class="note">${num(mt.priorFull)||num(mt.priorHalf)?'大会管理の「それ以前の完走回数」を含む':''}</div></div></div>`;
   const dnf=UI.recDnf!==false;const segEv=`<div class="seg">${['','フル','ハーフ','その他'].map(e=>`<button class="btn sm tg" data-recev="${e}" aria-pressed="${ev===e}">${e||'すべて'}</button>`).join('')}</div>`;const segDnf=`<div class="seg">${[[1,'リタイアを含む'],[0,'含まない']].map(([v,l])=>`<button class="btn sm tg" data-recdnf="${v}" aria-pressed="${dnf===!!v}">${l}</button>`).join('')}</div>`;
-  h+=`<div class="panel"><div class="bar" style="margin-bottom:4px;gap:8px;flex-wrap:wrap"><h3 style="margin:0 auto 0 0">${ev?esc(ev==='その他'?'その他の種目':ev+'マラソン'):'すべての種目'}の記録の推移（ネット）</h3>${segEv}${segDnf}</div><div class="legend" id="pblg" style="margin:2px 0 4px"></div><div class="fig" id="pbfig" style="min-height:240px"></div></div>`;
-  {const ys=[...new Set(done.filter(r=>r.d&&r.net>0&&r.temp!==''&&r.temp!=null&&isFinite(+r.temp)).map(r=>r.d.slice(0,4)))].sort().reverse();
-   h+=`<div class="panel"><div class="bar" style="margin-bottom:4px;gap:8px;flex-wrap:wrap"><h3 style="margin:0 auto 0 0">気温と1kmのラップ（${ev?esc(ev==='その他'?'その他の種目':ev+'マラソン'):'すべての種目'}・年ごと）</h3><label class="note" style="display:flex;align-items:center;gap:6px">年を目立たせる<select id="tyHi"><option value="">すべての年</option>${['10y:直近10年','5y:直近5年'].map(x=>{const [v,l]=x.split(':');return `<option value="${v}"${UI.tyHi===v?' selected':''}>${l}</option>`}).join('')}${ys.map(y=>`<option${UI.tyHi===y?' selected':''}>${y}</option>`).join('')}</select></label></div>
-   <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px"><div><div class="legend" id="tylg" style="margin:2px 0 4px"></div><div class="fig" id="tyfig" style="height:320px;min-height:0"></div></div><div id="tyside" class="note" style="min-width:0"></div></div></div>`}
+  {const tm=UI.recChart==='temp';const ys=[...new Set(done.filter(r=>r.d).map(r=>r.d.slice(0,4)))].sort().reverse();
+   const segC=`<div class="seg">${[['trend','記録の推移'],['temp','気温と1kmのラップ']].map(([k,l])=>`<button class="btn sm tg" data-recchart="${k}" aria-pressed="${(UI.recChart||'trend')===k}">${l}</button>`).join('')}</div>`;
+   h+=`<div class="panel"><div class="bar" style="margin-bottom:4px;gap:8px;flex-wrap:wrap">${segC}<h3 style="margin:0 auto 0 6px">${ev?esc(ev==='その他'?'その他の種目':ev+'マラソン'):'すべての種目'}${tm?'の気温と1kmのラップ（年ごと）':'の記録の推移（ネット）'}</h3>${segEv}${segDnf}</div>`+(tm?
+   `<div class="bar" style="gap:12px;margin:2px 0;flex-wrap:wrap"><label class="note" style="display:flex;align-items:center;gap:6px;white-space:nowrap">年を目立たせる<select id="tyHi"><option value="">すべての年</option>${['10y:直近10年','5y:直近5年'].map(x=>{const [v,l]=x.split(':');return `<option value="${v}"${UI.tyHi===v?' selected':''}>${l}</option>`}).join('')}${ys.map(y=>`<option${UI.tyHi===y?' selected':''}>${y}</option>`).join('')}</select></label><label class="note" style="display:flex;align-items:center;gap:6px;white-space:nowrap">表の気温の区切り<select id="tyBin"><option value="1"${UI.tyBin!==5?' selected':''}>1℃ごと</option><option value="5"${UI.tyBin===5?' selected':''}>5℃ごと</option></select></label></div>
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px"><div style="min-width:0"><div class="legend" id="tylg" style="margin:2px 0 4px"></div><div class="fig" id="tyfig" style="height:340px;min-height:0"></div></div><div id="tyside" class="note" style="min-width:0"></div></div></div>`
+   :`<div class="legend" id="pblg" style="margin:2px 0 4px"></div><div class="fig" id="pbfig" style="min-height:240px"></div></div>`)}
   h+=`<div class="panel"><div class="bar" style="margin-bottom:8px"><h3 style="margin:0 auto 0 0">レース記録（公式記録）</h3><span class="note">種目・リタイアの切り替えは上のグラフのボタンで</span></div>
    ${raceRecTable(rows,pbIds)}</div>`;
   $('#main').innerHTML=h;
@@ -807,35 +814,44 @@ function renderRec(){const tab=UI.recTab||'race';
         dots+=`<circle cx="${X(r.d)}" cy="${Y(r.net)}" r="${pb?6:4}" fill="${c}" fill-opacity="${pb?1:.6}"><title>${esc(fd(r.d)+' '+r.name+'（'+g+'） '+hms(r.net)+(pb?' 自己ベスト更新':''))}</title></circle>`});
       if(path)o+=`<path d="${path} L${X(TODAY)},${Y(b)}" fill="none" stroke="${c}" stroke-width="1.8" stroke-dasharray="5 3" opacity=".8"/>`});
     el.innerHTML=`<svg>${o}${dots}${labs}</svg>`});
-  /* 気温と1kmのラップ：横＝気温、縦＝1km平均（上ほど速い）。点の色＝年（薄い＝昔・濃い＝最近）。選んだ年だけ目立たせる */
-  {const ts=$('#tyHi');if(ts)ts.onchange=()=>{UI.tyHi=ts.value;render()};
-   const pts=done.filter(r=>r.d&&r.net>0&&r.temp!==''&&r.temp!=null&&isFinite(+r.temp)&&evOk(r)&&(r.res==='完走'||(dnf&&r.res==='リタイア'))).map(r=>{const km=raceKm(r);return km?{r,t:+r.temp,p:r.net/km,y:+r.d.slice(0,4),dnf:r.res==='リタイア'}:null}).filter(Boolean);
+  /* 気温と1kmのラップ：横＝気温（1℃ごと）、縦＝1kmのラップ（上ほど速い）。マラソンBGMの記録がある大会は1kmごとに1点（その地点・時刻の気温）、ない大会は大会の気温と1km平均で1点。点の色＝年 */
+  if(UI.recChart==='temp'){const ts=$('#tyHi');if(ts)ts.onchange=()=>{UI.tyHi=ts.value;render()};const tb=$('#tyBin');if(tb)tb.onchange=()=>{UI.tyBin=+tb.value;render()};
+   const pts=[],days=new Set();let pend=0;
+   ((BGMR&&BGMR.list)||[]).filter(m=>m.kind!=='prac').forEach(m=>{const d=BGMRC[bgmKey(m)];if(d===undefined||d==='loading'){pend++;return}if(!d||typeof d!=='object')return;
+     const km=d.km||0,ek=Math.abs(km-42.195)<0.1?'フル':Math.abs(km-21.0975)<0.1?'ハーフ':'その他';if(!evOk({ev:ek}))return;
+     const last=d.log[d.log.length-1],isDnf=d.result==='dnf'||(km&&last&&last.km<km-0.3);if(isDnf&&!dnf)return;
+     const day=bgmDay(d.startAt),rr=rlist().find(r=>r.d===day),fb=rr&&rr.temp!==''&&rr.temp!=null&&isFinite(+rr.temp)?+rr.temp:null;let n=0,a=0,b=0;
+     d.log.forEach(x=>{const dk=x.km-a;if(dk>=0.5){const p=(x.t-b)/1000/dk,mid=(a+x.km)/2,w=bgmWx(d,x.at||(d.startAt+x.t),bgmPos(d,mid)||d.sp),t=w?w.tc:fb;
+       if(t!=null&&p>150&&p<900){pts.push({t,p,y:+day.slice(0,4),nm:d.name||(rr&&rr.name)||'',km:x.km,d:day,bgm:1,dnf:isDnf});n++}}a=x.km;b=x.t});if(n)days.add(day)});
+   if(pend&&dbxOn())bgmLoadAll();if(!BGMR&&dbxOn())loadBgmRaces();
+   done.filter(r=>r.d&&r.net>0&&!days.has(r.d)&&r.temp!==''&&r.temp!=null&&isFinite(+r.temp)&&evOk(r)&&(r.res==='完走'||(dnf&&r.res==='リタイア'))).forEach(r=>{const km=raceKm(r);if(km)pts.push({t:+r.temp,p:r.net/km,y:+r.d.slice(0,4),nm:r.name,d:r.d,bgm:0,dnf:r.res==='リタイア'})});
+   const nB=pts.filter(q=>q.bgm).length,nR=pts.filter(q=>!q.bgm).length;
    const y0=Math.min(...pts.map(q=>q.y)),y1=Math.max(...pts.map(q=>q.y));const hi=UI.tyHi||'';const yNow=+TODAY.slice(0,4);
    const isHi=q=>!hi?true:hi==='10y'?q.y>yNow-10:hi==='5y'?q.y>yNow-5:String(q.y)===hi;
    const yc=y=>{const f=y1>y0?(y-y0)/(y1-y0):1;const c0=[189,215,238],c1=[8,48,107];return `rgb(${c0.map((v,i)=>Math.round(v+(c1[i]-v)*f)).join(',')})`};
-   const lg=$('#tylg');if(lg)lg.innerHTML=pts.length?`<span style="display:inline-flex;align-items:center;gap:6px">${y0}<i style="width:120px;height:10px;border-radius:5px;background:linear-gradient(90deg,${yc(y0)},${yc(y1)})"></i>${y1}</span><span>点の色＝年（濃いほど最近）</span>${hi?'<span><i style="background:var(--acc)"></i>選んだ年</span>':''}<span><i style="background:transparent;border-top:2px dashed #888;height:0;border-radius:0"></i>全体の傾向</span>`:'';
-   /* 傾向（最小二乗）と気温帯の平均 */
-   const fit=a=>{if(a.length<3)return null;const n=a.length,mx=a.reduce((s,q)=>s+q.t,0)/n,my=a.reduce((s,q)=>s+q.p,0)/n;let sxy=0,sxx=0;a.forEach(q=>{sxy+=(q.t-mx)*(q.p-my);sxx+=(q.t-mx)**2});return sxx?{b:sxy/sxx,a:my-sxy/sxx*mx}:null};
-   const fin2=pts.filter(q=>!q.dnf),F=fit(fin2),FH=hi&&fin2.filter(isHi).length>=5?fit(fin2.filter(isHi)):null;
-   const bins=[[-99,5,'5℃未満'],[5,10,'5〜10℃'],[10,15,'10〜15℃'],[15,20,'15〜20℃'],[20,99,'20℃以上']];
-   const side=$('#tyside');if(side){const row=(a,lab)=>{const b=bins.map(([lo,up,l])=>{const x=a.filter(q=>q.t>=lo&&q.t<up);return [l,x.length?x.reduce((s,q)=>s+q.p,0)/x.length:null,x.length]});const best=Math.min(...b.filter(x=>x[1]!=null).map(x=>x[1]));
-       return `<table class="grid" style="width:100%;margin-top:4px"><thead><tr><th>${lab}</th><th class="n">1km平均</th><th class="n">回数</th></tr></thead><tbody>${b.map(([l,v,c])=>`<tr><td>${l}</td><td class="n" style="${v!=null&&v===best?'color:var(--acc);font-weight:700':''}">${v!=null?esc(ms(v)):'—'}</td><td class="n">${c||''}</td></tr>`).join('')}</tbody></table>`};
-     side.innerHTML=!fin2.length?'気温を入れた大会の記録がまだありません。大会の「成績」で気温（℃）を入れると、ここに出ます。':
-      `${F?`<p style="margin:0 0 6px">全体：気温が <b>5℃</b> 上がると 1km あたり <b style="color:${F.b>0?'#c92a2a':'#1c7ed6'}">${F.b>0?'+':'−'}${Math.abs(Math.round(F.b*5))}秒</b>（${fin2.length}大会）</p>`:''}${FH?`<p style="margin:0 0 6px">${esc(hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年')}：5℃ で <b style="color:${FH.b>0?'#c92a2a':'#1c7ed6'}">${FH.b>0?'+':'−'}${Math.abs(Math.round(FH.b*5))}秒</b></p>`:''}${row(hi?fin2.filter(isHi):fin2,hi?(hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年')+'の気温帯':'気温帯')}<p style="margin-top:6px">完走した大会だけで計算。いちばん速い気温帯をオレンジで示します。</p>`}
-   draw($('#tyfig'),(W,H)=>{const el=$('#tyfig');if(!pts.length){el.innerHTML='<p class="note" style="padding:20px">気温（℃）を入れた大会の記録が入ると、ここに出ます。</p>';return}
-     const L=58,R2=14,T=12,B=30,w=W-L-R2,h2=H-T-B;let t0=Math.floor(Math.min(...pts.map(q=>q.t))/5)*5,t1=Math.ceil(Math.max(...pts.map(q=>q.t))/5)*5;if(t1-t0<10)t1=t0+10;
-     const ps=pts.map(q=>q.p).sort((a,b)=>a-b);let lo=Math.floor(ps[0]/30)*30,up=Math.ceil(ps[ps.length-1]/30)*30;if(up-lo<120)up=lo+120;
-     const X=t=>L+(t-t0)/(t1-t0)*w,Y=p=>T+(p-lo)/(up-lo)*h2;let o='';
-     const st=(up-lo)>600?120:60;for(let v=lo;v<=up;v+=st)o+=`<line x1="${L}" x2="${L+w}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${ms(v)}</text>`;
-     for(let t=t0;t<=t1;t+=5)o+=`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${T+h2}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${X(t)}" y="${H-10}" text-anchor="middle">${t}℃</text>`;
+   const lg=$('#tylg');if(lg)lg.innerHTML=pts.length?`<span style="display:inline-flex;align-items:center;gap:6px">${y0}<i style="width:110px;height:10px;border-radius:5px;background:linear-gradient(90deg,${yc(y0)},${yc(y1)})"></i>${y1}</span><span>色＝年（濃いほど最近）</span><span><i style="border-radius:50%"></i>マラソンBGMの1kmラップ（${nB.toLocaleString('ja-JP')}点）</span><span><i style="border-radius:1px;background:transparent;border:2px solid #666;box-sizing:border-box"></i>BGMの記録がない大会（大会の気温・1km平均で1点 ${nR}点）</span><span><i style="background:transparent;border-top:2px dashed #888;height:0;border-radius:0"></i>傾向</span>${pend?'<span>マラソンBGMの記録を読み込み中…</span>':''}`:'';
+   const fit=a=>{if(a.length<5)return null;const n=a.length,mx=a.reduce((s,q)=>s+q.t,0)/n,my=a.reduce((s,q)=>s+q.p,0)/n;let sxy=0,sxx=0;a.forEach(q=>{sxy+=(q.t-mx)*(q.p-my);sxx+=(q.t-mx)**2});return sxx?{b:sxy/sxx,a:my-sxy/sxx*mx}:null};
+   const fin2=pts.filter(q=>!q.dnf),F=fit(fin2),HS=fin2.filter(isHi),FH=hi?fit(HS):null;const hl=hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年';
+   const side=$('#tyside');if(side){const bs=UI.tyBin===5?5:1;const A=hi?HS:fin2;const m0=Math.floor(Math.min(...A.map(q=>q.t))/bs)*bs,m1=Math.floor(Math.max(...A.map(q=>q.t))/bs)*bs;const rows=[];
+       for(let v=m0;v<=m1;v+=bs){const x=A.filter(q=>q.t>=v&&q.t<v+bs);rows.push([bs===1?v+'℃台':v+'〜'+(v+bs)+'℃',x.length?x.reduce((s,q)=>s+q.p,0)/x.length:null,x.length])}
+       const best=Math.min(...rows.filter(x=>x[1]!=null&&x[2]>=3).map(x=>x[1]));
+       side.innerHTML=!fin2.length?'気温の入った記録がまだありません。マラソンBGMで本番を走るか、大会の「成績」で気温（℃）を入れると、ここに出ます。':
+        `${F?`<p style="margin:0 0 4px">全体：気温が <b>1℃</b> 上がると 1km あたり <b style="color:${F.b>0?'#c92a2a':'#1c7ed6'}">${F.b>0?'+':'−'}${Math.abs(F.b).toFixed(1)}秒</b></p>`:''}${FH?`<p style="margin:0 0 4px">${esc(hl)}：1℃ で <b style="color:${FH.b>0?'#c92a2a':'#1c7ed6'}">${FH.b>0?'+':'−'}${Math.abs(FH.b).toFixed(1)}秒</b></p>`:''}
+        <div style="max-height:250px;overflow:auto;margin-top:4px"><table class="grid" style="width:100%"><thead><tr><th>${hi?esc(hl)+'・':''}気温</th><th class="n">1kmラップ平均</th><th class="n">点数</th></tr></thead><tbody>${rows.map(([l,v,c])=>`<tr><td>${l}</td><td class="n" style="${v!=null&&v===best?'color:var(--acc);font-weight:700':''}">${v!=null?esc(ms(v)):'—'}</td><td class="n">${c||''}</td></tr>`).join('')}</tbody></table></div><p style="margin-top:6px">リタイアを除いて計算。3点以上の中でいちばん速い気温をオレンジで示します。</p>`}
+   draw($('#tyfig'),(W,H)=>{const el=$('#tyfig');if(!pts.length){el.innerHTML=`<p class="note" style="padding:20px">${pend?'マラソンBGMの記録を読み込み中…':'気温の入った記録がまだありません。'}</p>`;return}
+     const L=58,R2=22,T=12,B=30,w=W-L-R2,h2=H-T-B;let t0=Math.floor(Math.min(...pts.map(q=>q.t)))-1,t1=Math.ceil(Math.max(...pts.map(q=>q.t)))+1;if(t1-t0<6){t0-=2;t1+=2}
+     const ps=pts.map(q=>q.p).sort((a,b)=>a-b);let lo=Math.floor(ps[Math.floor(ps.length*.005)]/30)*30,up=Math.ceil(ps[Math.ceil(ps.length*.995)-1]/30)*30;if(up-lo<120)up=lo+120;
+     const X=t=>L+(t-t0)/(t1-t0)*w,Y=p=>T+(Math.max(lo,Math.min(up,p))-lo)/(up-lo)*h2;let o='';
+     const st=(up-lo)>600?120:(up-lo)>300?60:30;for(let v=lo;v<=up;v+=st)o+=`<line x1="${L}" x2="${L+w}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${ms(v)}</text>`;
+     const lb=(t1-t0)/w*28>1?Math.ceil((t1-t0)/w*28):1;for(let t=t0;t<=t1;t++){o+=`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${T+h2}" stroke="var(--line)" stroke-dasharray="${t%5?'1 4':'3 3'}"/>`;if(t%lb===0)o+=`<text x="${X(t)}" y="${H-10}" text-anchor="middle">${t}℃</text>`}
      o+=`<text x="${L+4}" y="${T+12}" style="fill:var(--mut,#888)">↑速い</text>`;
      const ln=(f,c,dsh,wd)=>f?`<line x1="${X(t0)}" x2="${X(t1)}" y1="${Y(f.a+f.b*t0)}" y2="${Y(f.a+f.b*t1)}" stroke="${c}" stroke-width="${wd}" stroke-dasharray="${dsh}"/>`:'';
-     o+=ln(F,'#888','6 4',1.5);if(FH)o+=ln(FH,'var(--acc)','6 3',2);
-     const ord=pts.slice().sort((a,b)=>(isHi(a)?1:0)-(isHi(b)?1:0)||a.y-b.y);
-     ord.forEach(q=>{const on=isHi(q),c=hi?(on?'var(--acc)':'#c9ccd4'):yc(q.y);const tip=esc(fd(q.r.d)+' '+q.r.name+'（'+evTxt(q.r)+'） 気温'+q.t+'℃ '+ms(q.p)+'/km'+(q.dnf?' リタイア':''));
-       o+=q.dnf?`<circle cx="${X(q.t)}" cy="${Y(q.p)}" r="${on&&hi?5.5:4.5}" fill="var(--panel,#fff)" stroke="${c}" stroke-width="1.6" stroke-dasharray="2 1.5"><title>${tip}</title></circle>`:`<circle cx="${X(q.t)}" cy="${Y(q.p)}" r="${on&&hi?6:4.5}" fill="${c}" fill-opacity="${hi&&!on?.6:.9}" stroke="#fff" stroke-width=".8"><title>${tip}</title></circle>`;
-       if(hi&&on&&hi!=='10y'&&hi!=='5y')o+=`<text x="${X(q.t)+8}" y="${Y(q.p)+4}" style="fill:var(--acc);font-weight:700">${esc(q.r.name.slice(0,10))}</text>`});
-     el.innerHTML=`<svg>${o}</svg>`})}
+     const ord=pts.slice().sort((a,b)=>(isHi(a)?1:0)-(isHi(b)?1:0)||a.y-b.y);let dots='';
+     ord.forEach(q=>{const on=isHi(q),c=hi?(on?'var(--acc)':'#c9ccd4'):yc(q.y);const tip=esc(fd(q.d)+' '+q.nm+(q.bgm?' '+q.km.toFixed(q.km%1?2:0)+'km地点':'（大会の1km平均）')+' 気温'+(+q.t).toFixed(1)+'℃ '+ms(q.p)+'/km'+(q.dnf?' リタイア':''));const r0=q.bgm?(hi&&on?3.6:2.8):(hi&&on?5.5:4.5);
+       dots+=q.bgm?`<circle cx="${X(q.t).toFixed(1)}" cy="${Y(q.p).toFixed(1)}" r="${r0}" fill="${c}" fill-opacity="${q.dnf?.35:hi&&!on?.5:.8}"><title>${tip}</title></circle>`
+        :`<rect x="${(X(q.t)-r0).toFixed(1)}" y="${(Y(q.p)-r0).toFixed(1)}" width="${r0*2}" height="${r0*2}" fill="var(--panel,#fff)" stroke="${c}" stroke-width="2"${q.dnf?' stroke-dasharray="2 1.5"':''}><title>${tip}</title></rect>`});
+     el.innerHTML=`<svg>${o}${dots}${ln(F,'#666','6 4',1.6)}${FH?ln(FH,'var(--acc)','6 3',2.2):''}</svg>`})}
+
 }
 function raceDetail(id){const r=R(id);if(!r)return;modal(`<div data-c="races" data-id="${esc(id)}"><h3>${esc(r.name)}（${esc(fd(r.d))}）</h3><div class="ps p1">${FIELD(r,['splits','スプリット（1行に「距離km タイム」）','ta',{ph:'5km 0:25:10\n10km 0:50:31'}],'wf')}${FIELD(r,['rmemo','レースメモ（体調・反省など）','ta'],'wf')}${FIELD(r,['dist','実走距離(km)','n'])}</div><div class="bar" style="margin-top:10px"><button class="btn pri" data-close>閉じる</button></div></div>`)}
 function renderTrain(tabs){const log=runLog().sort((a,b)=>(b.d||'').localeCompare(a.d||''));const tr=(()=>{const b=trainList();return b.concat(bgmRows(b))})().sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b._tm||'').localeCompare(a._tm||''));const nB=tr.filter(t=>t._bgm).length;const y=TODAY.slice(0,4),m=TODAY.slice(0,7);
@@ -1186,6 +1202,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,a,[data-d
   if(d.bgmkind){UI.bgmKind=d.bgmkind;UI.bgmCmp='';render();return}
   if(d.bgmgo){UI.bgmSel=d.bgmgo;UI.bgmKind='race';UI.bgmCmp='';UI.recTab='bgm';UI.v='rec';location.hash='rec';render();window.scrollTo(0,0);return}
   if(d.recev!=null){UI.recEv=d.recev;render();return}
+  if(d.recchart){UI.recChart=d.recchart;render();return}
   if(d.recdnf!=null){UI.recDnf=d.recdnf==='1';try{localStorage.setItem('mpc-recdnf',UI.recDnf?'1':'0')}catch(e){}render();return}
   if(d.rdetail){raceDetail(d.rdetail);return}
   if(d.yz!=null){const r=get('races',d.rid);if(!r)return;r.res=d.yz;put('races',r.id,r);toast(d.yz?r.name+'：'+d.yz:'ゆずれーるを取り消しました');render();return}
