@@ -829,9 +829,11 @@ function renderRec(){const tab=UI.recTab||'race';
   if(UI.recChart==='temp'){const ts=$('#tyHi');if(ts)ts.onchange=()=>{UI.tyHi=ts.value;render()};const tb=$('#tyBin');if(tb)tb.onchange=()=>{UI.tyBin=+tb.value;render()};
    const pts=[],days=new Set();let pend=0,exD=[];
    ((BGMR&&BGMR.list)||[]).filter(m=>m.kind!=='prac').forEach(m=>{const d=BGMRC[bgmKey(m)];if(d===undefined||d==='loading'){pend++;return}if(!d||typeof d!=='object')return;
-     const km=d.km||0,ek=Math.abs(km-42.195)<0.1?'フル':Math.abs(km-21.0975)<0.1?'ハーフ':'その他';if(!evOk({ev:ek}))return;
-     const last=d.log[d.log.length-1],isDnf=d.result==='dnf'||(km&&last&&last.km<km-0.3);if(isDnf&&!dnf){exD.push(d.name||'');return}
-     const day=bgmDay(d.startAt),rr=rlist().find(r=>r.d===day),fb=rr&&rr.temp!==''&&rr.temp!=null&&isFinite(+rr.temp)?+rr.temp:null;let n=0,a=0,b=0;
+     /* 種目と完走／リタイアは、同じ日の大会一覧（公式の成績）を優先。なければマラソンBGMの記録から判断 */
+     const day=bgmDay(d.startAt),rr=rlist().find(r=>r.d===day&&r.res)||rlist().find(r=>r.d===day);
+     const km=d.km||0,ek=Math.abs(km-42.195)<0.1?'フル':Math.abs(km-21.0975)<0.1?'ハーフ':'その他';if(!evOk(rr&&rr.ev?rr:{ev:ek}))return;
+     const last=d.log[d.log.length-1],isDnf=rr&&rr.res?rr.res==='リタイア':(d.result==='dnf'||(km&&last&&last.km<km-0.3));if(isDnf&&!dnf){exD.push(d.name||'');return}
+     const fb=rr&&rr.temp!==''&&rr.temp!=null&&isFinite(+rr.temp)?+rr.temp:null;let n=0,a=0,b=0;
      d.log.forEach(x=>{const dk=x.km-a;if(dk>=0.5){const p=(x.t-b)/1000/dk,mid=(a+x.km)/2,w=bgmWx(d,x.at||(d.startAt+x.t),bgmPos(d,mid)||d.sp),t=w?w.tc:fb;
        if(t!=null&&p>150&&p<900){pts.push({t,p,y:+day.slice(0,4),nm:d.name||(rr&&rr.name)||'',km:x.km,d:day,bgm:1,dnf:isDnf});n++}}a=x.km;b=x.t});if(n)days.add(day)});
    if(pend&&dbxOn())bgmLoadAll();if(!BGMR&&dbxOn())loadBgmRaces();
