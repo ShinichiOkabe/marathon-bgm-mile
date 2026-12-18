@@ -672,7 +672,7 @@ function travelPanel(id){let a=travelOf(id).sort((x,y)=>(x.dd||'').localeCompare
   if(UI.trEdit&&!a.some(t=>String(t._id)===String(UI.trEdit))){UI.trEdit=null;UI.trOrder=null}
   if(UI.trEdit&&UI.trOrder){const o=UI.trOrder.map(String);a=a.slice().sort((x,y)=>{const i=o.indexOf(String(x._id)),j=o.indexOf(String(y._id));return (i<0?1e9:i)-(j<0?1e9:j)})}
   const cls=t=>(t.st==='未予約'||t.st==='キャンセル待ち')?'tr-need'+(t.st==='キャンセル待ち'?' tr-wait':''):'';
-  return `<div class="panel"><div class="bar" style="margin-bottom:8px"><h3 style="margin:0 auto 0 0">予約・精算（交通・宿泊）</h3><span class="note" style="margin-right:10px">${UI.trEdit?'修正中：終わったら「更新」を押してください':'行を押すと修正できます'}</span><span class="note" id="trSum">旅費計 ${yen(tAmt(id))}円${un?` ・ <span class="up">未予約 ${un}件</span>`:''}</span><button class="btn sm" data-act="addTravel">＋ 予約を追加</button></div>
+  return `<div class="panel"><div class="bar" style="margin-bottom:8px;gap:10px"><button class="btn sm pri" data-act="addTravel">＋ 予約を追加</button><h3 style="margin:0 auto 0 0">予約・精算（交通・宿泊）</h3><span class="note" style="margin-right:10px">${UI.trEdit?'修正中：終わったら「更新」を押してください':'行を押すと修正できます'}</span><span class="note" id="trSum">旅費計 ${yen(tAmt(id))}円${un?` ・ <span class="up">未予約 ${un}件</span>`:''}</span></div>
   <div class="scroll"><table class="grid trtab"><thead><tr><th></th>${TRCOLS.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${a.map(t=>String(t._id)===String(UI.trEdit)
     ?`<tr data-c="travel" data-id="${esc(t._id)}" class="tr-edit ${cls(t)}"><td class="tr-btns"><button class="btn sm pri" data-trdone="1">更新</button> <button class="btn sm del" data-deltr="${esc(t._id)}">削除</button></td>${TRCOLS.map(([k,,ty,o,w])=>`<td>${cellIn(t,k,ty,o,w)}</td>`).join('')}</tr>`
     :`<tr data-tredit="${esc(t._id)}" class="tr-view ${cls(t)}" title="押すとこの行を修正できます"><td class="tr-btns"><span class="tr-pen">✎ 修正</span></td>${TRCOLS.map(([k,,ty,o,w])=>`<td class="trv${ty==='yen'?' n':''}" style="min-width:${ty==='open'?214:ty==='sel'?(w||90):(w||80)}px">${trShow(t,k,ty)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${TRCOLS.length+1}" class="note">予約はまだありません。「＋ 予約を追加」で交通や宿の予約・支払いを記録すると、旅費計と未予約の件数が大会一覧にも出ます。</td></tr>`}</tbody></table></div></div>`}
@@ -780,6 +780,9 @@ function renderRec(){const tab=UI.recTab||'race';
     <div class="kpi"><div class="fig-k">完走回数</div><div class="fig-v" style="font-size:18px;white-space:normal">フル ${nf} ・ ハーフ ${nh} ・ その他 ${no}</div><div class="note">${num(mt.priorFull)||num(mt.priorHalf)?'大会管理の「それ以前の完走回数」を含む':''}</div></div></div>`;
   const dnf=UI.recDnf!==false;const segEv=`<div class="seg">${['','フル','ハーフ','その他'].map(e=>`<button class="btn sm tg" data-recev="${e}" aria-pressed="${ev===e}">${e||'すべて'}</button>`).join('')}</div>`;const segDnf=`<div class="seg">${[[1,'リタイアを含む'],[0,'含まない']].map(([v,l])=>`<button class="btn sm tg" data-recdnf="${v}" aria-pressed="${dnf===!!v}">${l}</button>`).join('')}</div>`;
   h+=`<div class="panel"><div class="bar" style="margin-bottom:4px;gap:8px;flex-wrap:wrap"><h3 style="margin:0 auto 0 0">${ev?esc(ev==='その他'?'その他の種目':ev+'マラソン'):'すべての種目'}の記録の推移（ネット）</h3>${segEv}${segDnf}</div><div class="legend" id="pblg" style="margin:2px 0 4px"></div><div class="fig" id="pbfig" style="min-height:240px"></div></div>`;
+  {const ys=[...new Set(done.filter(r=>r.d&&r.net>0&&r.temp!==''&&r.temp!=null&&isFinite(+r.temp)).map(r=>r.d.slice(0,4)))].sort().reverse();
+   h+=`<div class="panel"><div class="bar" style="margin-bottom:4px;gap:8px;flex-wrap:wrap"><h3 style="margin:0 auto 0 0">気温と1kmのラップ（${ev?esc(ev==='その他'?'その他の種目':ev+'マラソン'):'すべての種目'}・年ごと）</h3><label class="note" style="display:flex;align-items:center;gap:6px">年を目立たせる<select id="tyHi"><option value="">すべての年</option>${['10y:直近10年','5y:直近5年'].map(x=>{const [v,l]=x.split(':');return `<option value="${v}"${UI.tyHi===v?' selected':''}>${l}</option>`}).join('')}${ys.map(y=>`<option${UI.tyHi===y?' selected':''}>${y}</option>`).join('')}</select></label></div>
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px"><div><div class="legend" id="tylg" style="margin:2px 0 4px"></div><div class="fig" id="tyfig" style="height:320px;min-height:0"></div></div><div id="tyside" class="note" style="min-width:0"></div></div></div>`}
   h+=`<div class="panel"><div class="bar" style="margin-bottom:8px"><h3 style="margin:0 auto 0 0">レース記録（公式記録）</h3><span class="note">種目・リタイアの切り替えは上のグラフのボタンで</span></div>
    ${raceRecTable(rows,pbIds)}</div>`;
   $('#main').innerHTML=h;
@@ -803,7 +806,37 @@ function renderRec(){const tab=UI.recTab||'race';
         else path+=(path?'L':'M')+X(r.d).toFixed(1)+','+Y(b).toFixed(1);
         dots+=`<circle cx="${X(r.d)}" cy="${Y(r.net)}" r="${pb?6:4}" fill="${c}" fill-opacity="${pb?1:.6}"><title>${esc(fd(r.d)+' '+r.name+'（'+g+'） '+hms(r.net)+(pb?' 自己ベスト更新':''))}</title></circle>`});
       if(path)o+=`<path d="${path} L${X(TODAY)},${Y(b)}" fill="none" stroke="${c}" stroke-width="1.8" stroke-dasharray="5 3" opacity=".8"/>`});
-    el.innerHTML=`<svg>${o}${dots}${labs}</svg>`})}
+    el.innerHTML=`<svg>${o}${dots}${labs}</svg>`});
+  /* 気温と1kmのラップ：横＝気温、縦＝1km平均（上ほど速い）。点の色＝年（薄い＝昔・濃い＝最近）。選んだ年だけ目立たせる */
+  {const ts=$('#tyHi');if(ts)ts.onchange=()=>{UI.tyHi=ts.value;render()};
+   const pts=done.filter(r=>r.d&&r.net>0&&r.temp!==''&&r.temp!=null&&isFinite(+r.temp)&&evOk(r)&&(r.res==='完走'||(dnf&&r.res==='リタイア'))).map(r=>{const km=raceKm(r);return km?{r,t:+r.temp,p:r.net/km,y:+r.d.slice(0,4),dnf:r.res==='リタイア'}:null}).filter(Boolean);
+   const y0=Math.min(...pts.map(q=>q.y)),y1=Math.max(...pts.map(q=>q.y));const hi=UI.tyHi||'';const yNow=+TODAY.slice(0,4);
+   const isHi=q=>!hi?true:hi==='10y'?q.y>yNow-10:hi==='5y'?q.y>yNow-5:String(q.y)===hi;
+   const yc=y=>{const f=y1>y0?(y-y0)/(y1-y0):1;const c0=[189,215,238],c1=[8,48,107];return `rgb(${c0.map((v,i)=>Math.round(v+(c1[i]-v)*f)).join(',')})`};
+   const lg=$('#tylg');if(lg)lg.innerHTML=pts.length?`<span style="display:inline-flex;align-items:center;gap:6px">${y0}<i style="width:120px;height:10px;border-radius:5px;background:linear-gradient(90deg,${yc(y0)},${yc(y1)})"></i>${y1}</span><span>点の色＝年（濃いほど最近）</span>${hi?'<span><i style="background:var(--acc)"></i>選んだ年</span>':''}<span><i style="background:transparent;border-top:2px dashed #888;height:0;border-radius:0"></i>全体の傾向</span>`:'';
+   /* 傾向（最小二乗）と気温帯の平均 */
+   const fit=a=>{if(a.length<3)return null;const n=a.length,mx=a.reduce((s,q)=>s+q.t,0)/n,my=a.reduce((s,q)=>s+q.p,0)/n;let sxy=0,sxx=0;a.forEach(q=>{sxy+=(q.t-mx)*(q.p-my);sxx+=(q.t-mx)**2});return sxx?{b:sxy/sxx,a:my-sxy/sxx*mx}:null};
+   const fin2=pts.filter(q=>!q.dnf),F=fit(fin2),FH=hi&&fin2.filter(isHi).length>=5?fit(fin2.filter(isHi)):null;
+   const bins=[[-99,5,'5℃未満'],[5,10,'5〜10℃'],[10,15,'10〜15℃'],[15,20,'15〜20℃'],[20,99,'20℃以上']];
+   const side=$('#tyside');if(side){const row=(a,lab)=>{const b=bins.map(([lo,up,l])=>{const x=a.filter(q=>q.t>=lo&&q.t<up);return [l,x.length?x.reduce((s,q)=>s+q.p,0)/x.length:null,x.length]});const best=Math.min(...b.filter(x=>x[1]!=null).map(x=>x[1]));
+       return `<table class="grid" style="width:100%;margin-top:4px"><thead><tr><th>${lab}</th><th class="n">1km平均</th><th class="n">回数</th></tr></thead><tbody>${b.map(([l,v,c])=>`<tr><td>${l}</td><td class="n" style="${v!=null&&v===best?'color:var(--acc);font-weight:700':''}">${v!=null?esc(ms(v)):'—'}</td><td class="n">${c||''}</td></tr>`).join('')}</tbody></table>`};
+     side.innerHTML=!fin2.length?'気温を入れた大会の記録がまだありません。大会の「成績」で気温（℃）を入れると、ここに出ます。':
+      `${F?`<p style="margin:0 0 6px">全体：気温が <b>5℃</b> 上がると 1km あたり <b style="color:${F.b>0?'#c92a2a':'#1c7ed6'}">${F.b>0?'+':'−'}${Math.abs(Math.round(F.b*5))}秒</b>（${fin2.length}大会）</p>`:''}${FH?`<p style="margin:0 0 6px">${esc(hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年')}：5℃ で <b style="color:${FH.b>0?'#c92a2a':'#1c7ed6'}">${FH.b>0?'+':'−'}${Math.abs(Math.round(FH.b*5))}秒</b></p>`:''}${row(hi?fin2.filter(isHi):fin2,hi?(hi==='10y'?'直近10年':hi==='5y'?'直近5年':hi+'年')+'の気温帯':'気温帯')}<p style="margin-top:6px">完走した大会だけで計算。いちばん速い気温帯をオレンジで示します。</p>`}
+   draw($('#tyfig'),(W,H)=>{const el=$('#tyfig');if(!pts.length){el.innerHTML='<p class="note" style="padding:20px">気温（℃）を入れた大会の記録が入ると、ここに出ます。</p>';return}
+     const L=58,R2=14,T=12,B=30,w=W-L-R2,h2=H-T-B;let t0=Math.floor(Math.min(...pts.map(q=>q.t))/5)*5,t1=Math.ceil(Math.max(...pts.map(q=>q.t))/5)*5;if(t1-t0<10)t1=t0+10;
+     const ps=pts.map(q=>q.p).sort((a,b)=>a-b);let lo=Math.floor(ps[0]/30)*30,up=Math.ceil(ps[ps.length-1]/30)*30;if(up-lo<120)up=lo+120;
+     const X=t=>L+(t-t0)/(t1-t0)*w,Y=p=>T+(p-lo)/(up-lo)*h2;let o='';
+     const st=(up-lo)>600?120:60;for(let v=lo;v<=up;v+=st)o+=`<line x1="${L}" x2="${L+w}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${ms(v)}</text>`;
+     for(let t=t0;t<=t1;t+=5)o+=`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${T+h2}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${X(t)}" y="${H-10}" text-anchor="middle">${t}℃</text>`;
+     o+=`<text x="${L+4}" y="${T+12}" style="fill:var(--mut,#888)">↑速い</text>`;
+     const ln=(f,c,dsh,wd)=>f?`<line x1="${X(t0)}" x2="${X(t1)}" y1="${Y(f.a+f.b*t0)}" y2="${Y(f.a+f.b*t1)}" stroke="${c}" stroke-width="${wd}" stroke-dasharray="${dsh}"/>`:'';
+     o+=ln(F,'#888','6 4',1.5);if(FH)o+=ln(FH,'var(--acc)','6 3',2);
+     const ord=pts.slice().sort((a,b)=>(isHi(a)?1:0)-(isHi(b)?1:0)||a.y-b.y);
+     ord.forEach(q=>{const on=isHi(q),c=hi?(on?'var(--acc)':'#c9ccd4'):yc(q.y);const tip=esc(fd(q.r.d)+' '+q.r.name+'（'+evTxt(q.r)+'） 気温'+q.t+'℃ '+ms(q.p)+'/km'+(q.dnf?' リタイア':''));
+       o+=q.dnf?`<circle cx="${X(q.t)}" cy="${Y(q.p)}" r="${on&&hi?5.5:4.5}" fill="var(--panel,#fff)" stroke="${c}" stroke-width="1.6" stroke-dasharray="2 1.5"><title>${tip}</title></circle>`:`<circle cx="${X(q.t)}" cy="${Y(q.p)}" r="${on&&hi?6:4.5}" fill="${c}" fill-opacity="${hi&&!on?.6:.9}" stroke="#fff" stroke-width=".8"><title>${tip}</title></circle>`;
+       if(hi&&on&&hi!=='10y'&&hi!=='5y')o+=`<text x="${X(q.t)+8}" y="${Y(q.p)+4}" style="fill:var(--acc);font-weight:700">${esc(q.r.name.slice(0,10))}</text>`});
+     el.innerHTML=`<svg>${o}</svg>`})}
+}
 function raceDetail(id){const r=R(id);if(!r)return;modal(`<div data-c="races" data-id="${esc(id)}"><h3>${esc(r.name)}（${esc(fd(r.d))}）</h3><div class="ps p1">${FIELD(r,['splits','スプリット（1行に「距離km タイム」）','ta',{ph:'5km 0:25:10\n10km 0:50:31'}],'wf')}${FIELD(r,['rmemo','レースメモ（体調・反省など）','ta'],'wf')}${FIELD(r,['dist','実走距離(km)','n'])}</div><div class="bar" style="margin-top:10px"><button class="btn pri" data-close>閉じる</button></div></div>`)}
 function renderTrain(tabs){const log=runLog().sort((a,b)=>(b.d||'').localeCompare(a.d||''));const tr=(()=>{const b=trainList();return b.concat(bgmRows(b))})().sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b._tm||'').localeCompare(a._tm||''));const nB=tr.filter(t=>t._bgm).length;const y=TODAY.slice(0,4),m=TODAY.slice(0,7);
   const sum=f=>log.filter(f).reduce((s,l)=>s+num(l.km),0);
